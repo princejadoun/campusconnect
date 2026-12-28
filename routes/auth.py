@@ -21,7 +21,18 @@ def index():
         .limit(3)
         .all()
     )
-    return render_template("auth/profile.html", upcoming_events=upcoming_events)
+    registrations = []
+    if current_user.is_authenticated:
+        registrations = (
+            Registration.query.filter_by(user_id=current_user.id)
+            .order_by(Registration.registered_at.desc())
+            .all()
+        )
+    return render_template(
+        "auth/profile.html",
+        registrations=registrations,
+        upcoming_events=upcoming_events,
+    )
 
 
 @auth_bp.route("/register", methods=["GET", "POST"])

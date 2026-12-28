@@ -49,17 +49,17 @@ def create_app(test_config: dict | None = None) -> Flask:
     from routes.events import events_bp
     app.register_blueprint(events_bp)
 
-    # -------------------------------------------------------------------------
-    # TEAM HEAD INTEGRATION: Register teammate Blueprints below as PRs are merged
-    # -------------------------------------------------------------------------
-    # from routes.attendance import attendance_bp
-    # app.register_blueprint(attendance_bp)
-    #
-    # from routes.certificates import certificates_bp
-    # app.register_blueprint(certificates_bp)
-    #
-    # from routes.admin import admin_bp
-    # app.register_blueprint(admin_bp)
+    # Register Member 3 Blueprint (QR Pass & Attendance Scanner)
+    from routes.attendance import attendance_bp
+    app.register_blueprint(attendance_bp)
+
+    # Register Member 4 Blueprint (Automated PDF Certificates)
+    from routes.certificates import certificates_bp
+    app.register_blueprint(certificates_bp)
+
+    # Register Member 5 Blueprint (Admin Analytics Dashboard)
+    from routes.admin import admin_bp
+    app.register_blueprint(admin_bp)
 
     with app.app_context():
         db.create_all()

@@ -1,0 +1,57 @@
+{% extends "base.html" %}
+{% block title %}Verify Certificate - CampusConnect{% endblock %}
+
+{% block content %}
+<div class="row justify-content-center py-3">
+    <div class="col-md-8 col-lg-6">
+        <div class="card border-0 shadow-sm rounded-4">
+            <div class="card-body p-4">
+                <h4 class="fw-bold mb-1">
+                    <i class="bi bi-patch-check-fill text-primary me-2"></i>Verify Certificate
+                </h4>
+                <p class="text-muted small mb-4">
+                    Enter a CampusConnect certificate verification ID (for example, <code>CC-A1B2C3D4</code>).
+                </p>
+
+                <form method="GET" action="{{ url_for('certificates.verify_certificate') }}" class="input-group mb-4">
+                    <input
+                        type="text"
+                        name="code"
+                        class="form-control font-monospace text-uppercase"
+                        placeholder="CC-XXXXXXXX"
+                        value="{{ code }}"
+                        required
+                    >
+                    <button type="submit" class="btn btn-primary px-4">Verify</button>
+                </form>
+
+                {% if searched %}
+                    {% if registration %}
+                        <div class="alert alert-success border-success mb-0">
+                            <h6 class="fw-bold mb-2">
+                                <i class="bi bi-check-circle-fill me-1"></i>Valid Certificate
+                            </h6>
+                            <div class="small">
+                                <div><strong>Recipient:</strong> {{ registration.student.name }}</div>
+                                <div><strong>Event:</strong> {{ registration.event.title }}</div>
+                                <div><strong>Date:</strong> {{ registration.event.event_date.strftime('%d %B %Y') }}</div>
+                                <div><strong>Venue:</strong> {{ registration.event.venue }}</div>
+                                <div><strong>Certificate ID:</strong> <span class="font-monospace">{{ registration.cert_code }}</span></div>
+                            </div>
+                        </div>
+                    {% else %}
+                        <div class="alert alert-danger border-danger mb-0">
+                            <h6 class="fw-bold mb-1">
+                                <i class="bi bi-x-octagon-fill me-1"></i>Certificate Not Found
+                            </h6>
+                            <p class="small mb-0">
+                                No verified attendance record matches code <code class="text-dark">{{ code }}</code>.
+                            </p>
+                        </div>
+                    {% endif %}
+                {% endif %}
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}

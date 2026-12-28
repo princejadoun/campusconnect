@@ -102,7 +102,7 @@
                                     {% if reg.attended %}
                                         <div class="alert alert-success py-2 px-3 mb-2 small rounded-3">
                                             <i class="bi bi-check-all fs-6 me-1"></i>
-                                            <strong>Present</strong> &mdash; Checked in on {{ reg.attended_at.strftime('%d %b %Y, %I:%M %p') }}
+                                            <strong>Present</strong> &mdash; Checked in on {{ reg.attended_at.strftime('%d %b %Y, %I:%M %p') if reg.attended_at else 'Verified' }}
                                         </div>
                                         <div class="small text-muted">
                                             <i class="bi bi-patch-check-fill text-success me-1"></i>

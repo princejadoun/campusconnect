@@ -1,0 +1,120 @@
+{% extends "base.html" %}
+{% block title %}My Certificates - CampusConnect{% endblock %}
+
+{% block content %}
+<div class="container py-2">
+    <!-- Page Header -->
+    <div class="d-flex flex-column flex-md-row justify-content-between align-items-md-center pb-3 mb-4 border-bottom gap-3">
+        <div>
+            <h2 class="fw-bold mb-1 text-dark">
+                <i class="bi bi-award-fill text-primary me-2"></i>My Certificates
+            </h2>
+            <p class="text-muted mb-0">
+                Download verified PDF participation certificates once your event attendance is scanned.
+            </p>
+        </div>
+        <div class="d-flex gap-2">
+            <a href="{{ url_for('certificates.verify_certificate') }}" class="btn btn-outline-secondary btn-sm">
+                <i class="bi bi-patch-check me-1"></i>Verify Certificate ID
+            </a>
+            {% if endpoint_exists('attendance.my_passes') %}
+                <a href="{{ url_for('attendance.my_passes') }}" class="btn btn-outline-primary btn-sm">
+                    <i class="bi bi-qr-code me-1"></i>My QR Passes
+                </a>
+            {% endif %}
+        </div>
+    </div>
+
+    <!-- Summary Strip -->
+    {% if registrations %}
+        <div class="alert alert-light border shadow-sm d-flex flex-wrap justify-content-between align-items-center mb-4">
+            <div>
+                <i class="bi bi-trophy-fill text-warning me-2"></i>
+                <strong>{{ earned_count }}</strong> of <strong>{{ registrations|length }}</strong>
+                registered event{{ 's' if registrations|length != 1 else '' }} unlocked for certificate download.
+            </div>
+            <span class="badge bg-primary">PDF Format (A4 Landscape)</span>
+        </div>
+
+        <div class="row g-4">
+            {% for reg in registrations %}
+                <div class="col-md-6">
+                    <div class="card h-100 border-0 shadow-sm rounded-4 overflow-hidden">
+                        <div class="card-header py-3 px-4 d-flex justify-content-between align-items-center {% if reg.attended %}bg-success text-white{% else %}bg-light text-dark{% endif %}">
+                            <div>
+                                <div class="small text-uppercase fw-bold opacity-75">
+                                    {{ reg.event.event_date.strftime('%d %b %Y') }}
+                                </div>
+                                <h5 class="fw-bold mb-0">{{ reg.event.title }}</h5>
+                            </div>
+                            {% if reg.attended %}
+                                <span class="badge bg-white text-success">
+                                    <i class="bi bi-unlock-fill me-1"></i>Unlocked
+                                </span>
+                            {% else %}
+                                <span class="badge bg-secondary">
+                                    <i class="bi bi-lock-fill me-1"></i>Locked
+                                </span>
+                            {% endif %}
+                        </div>
+
+                        <div class="card-body p-4 d-flex flex-column">
+                            <p class="small text-muted mb-2">
+                                <i class="bi bi-geo-alt-fill text-danger me-1"></i>{{ reg.event.venue }}
+                            </p>
+
+                            {% if reg.attended %}
+                                <div class="p-3 bg-light rounded-3 border mb-3">
+                                    <div class="small text-muted mb-1">Verification Code</div>
+                                    <div class="font-monospace fw-bold text-primary">{{ reg.cert_code }}</div>
+                                    <div class="small text-muted mt-1">
+                                        Checked in: {{ reg.attended_at.strftime('%d %b %Y, %I:%M %p') if reg.attended_at else 'Verified' }}
+                                    </div>
+                                </div>
+
+                                <div class="mt-auto d-flex gap-2">
+                                    <a href="{{ url_for('certificates.download_certificate', reg_id=reg.id) }}" class="btn btn-primary flex-grow-1">
+                                        <i class="bi bi-file-earmark-arrow-down-fill me-1"></i>Download PDF Certificate
+                                    </a>
+                                    <a href="{{ url_for('certificates.verify_certificate', cert_code=reg.cert_code) }}" class="btn btn-outline-secondary" title="Verify Code">
+                                        <i class="bi bi-shield-check"></i>
+                                    </a>
+                                </div>
+                            {% else %}
+                                <div class="alert alert-warning small mb-3">
+                                    <i class="bi bi-info-circle-fill me-1"></i>
+                                    Attendance has not been recorded yet. Present your QR entry pass at the venue to unlock this certificate.
+                                </div>
+
+                                <div class="mt-auto d-flex gap-2">
+                                    <button type="button" class="btn btn-secondary flex-grow-1" disabled>
+                                        <i class="bi bi-lock-fill me-1"></i>Certificate Locked
+                                    </button>
+                                    {% if endpoint_exists('attendance.my_passes') %}
+                                        <a href="{{ url_for('attendance.my_passes') }}" class="btn btn-outline-primary">
+                                            View QR Pass
+                                        </a>
+                                    {% endif %}
+                                </div>
+                            {% endif %}
+                        </div>
+                    </div>
+                </div>
+            {% endfor %}
+        </div>
+    {% else %}
+        <div class="text-center py-5 bg-white rounded-4 shadow-sm border p-4">
+            <i class="bi bi-award text-muted display-3 d-block mb-3"></i>
+            <h4 class="fw-bold text-dark">No Certificates Yet</h4>
+            <p class="text-muted col-md-6 mx-auto mb-4">
+                Register for campus events and check in using your QR entry pass to earn downloadable certificates.
+            </p>
+            {% if endpoint_exists('events.browse') %}
+                <a href="{{ url_for('events.browse') }}" class="btn btn-primary px-4">
+                    <i class="bi bi-calendar-event me-2"></i>Browse Events
+                </a>
+            {% endif %}
+        </div>
+    {% endif %}
+</div>
+{% endblock %}
