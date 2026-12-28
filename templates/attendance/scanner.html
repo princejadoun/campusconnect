@@ -1,0 +1,538 @@
+{% extends "base.html" %}
+{% block title %}Live QR Attendance Scanner - CampusConnect{% endblock %}
+
+{% block extra_css %}
+<style>
+    /* Styling for html5-qrcode scanner canvas */
+    #qr-reader {
+        width: 100%;
+        border: none !important;
+    }
+    #qr-reader__scan_region {
+        background: #000;
+        border-radius: 12px;
+        overflow: hidden;
+    }
+    #qr-reader__scan_region video {
+        border-radius: 12px;
+        object-fit: cover;
+    }
+    #qr-reader__dashboard {
+        padding: 12px 8px;
+    }
+    #qr-reader button {
+        background-color: #0d6efd;
+        color: white;
+        border: none;
+        padding: 6px 14px;
+        border-radius: 6px;
+        font-weight: 500;
+        margin: 4px;
+        cursor: pointer;
+        transition: background-color 0.2s;
+    }
+    #qr-reader button:hover {
+        background-color: #0b5ed7;
+    }
+    #qr-reader select {
+        padding: 6px 10px;
+        border-radius: 6px;
+        border: 1px solid #ced4da;
+        margin: 4px;
+    }
+    .scanner-card {
+        border-radius: 1rem;
+        transition: all 0.2s ease-in-out;
+    }
+    .status-badge {
+        font-size: 0.85rem;
+        letter-spacing: 0.3px;
+    }
+</style>
+{% endblock %}
+
+{% block content %}
+<div class="container py-2">
+    <!-- Admin Header -->
+    <div class="d-flex flex-column flex-md-row justify-content-between align-items-md-center pb-3 mb-4 border-bottom">
+        <div>
+            <div class="d-flex align-items-center gap-2 mb-1">
+                <span class="badge bg-danger text-uppercase fw-bold px-2 py-1">Admin Portal</span>
+                <span class="badge bg-primary text-uppercase fw-bold px-2 py-1">Live Mode</span>
+            </div>
+            <h2 class="fw-bold mb-1 text-dark">
+                <i class="bi bi-qr-code-scan text-primary me-2"></i>QR Attendance Scanner
+            </h2>
+            <p class="text-muted mb-0">
+                Scan attendee QR passes using your device webcam, or enter a token manually for laptop testing.
+            </p>
+        </div>
+        <div class="mt-3 mt-md-0 d-flex gap-2">
+            <a href="{{ url_for('attendance.my_passes') }}" class="btn btn-outline-primary btn-sm">
+                <i class="bi bi-ticket-perforated me-1"></i>View Student Passes
+            </a>
+            <a href="{{ url_for('auth.profile') }}" class="btn btn-outline-secondary btn-sm">
+                <i class="bi bi-person-circle me-1"></i>Admin Profile
+            </a>
+        </div>
+    </div>
+
+    <!-- Live Dynamic Alert Banner (Updated via JS & WebSocket / AJAX) -->
+    <div id="liveAlertBox" style="display: none;" class="mb-4"></div>
+
+    <div class="row g-4">
+        <!-- Left Column: Live Webcam Scanner -->
+        <div class="col-lg-6">
+            <div class="card border-0 shadow-sm scanner-card h-100">
+                <div class="card-header bg-white py-3 border-0 d-flex justify-content-between align-items-center">
+                    <h5 class="fw-bold mb-0 text-dark">
+                        <i class="bi bi-camera-video-fill text-danger me-2"></i>Live Webcam Scanner
+                    </h5>
+                    <span class="badge bg-light text-dark border" id="scannerStatusBadge">
+                        <i class="bi bi-circle-fill text-secondary me-1" style="font-size: 0.5rem;"></i>Standby
+                    </span>
+                </div>
+                <div class="card-body p-3 text-center">
+                    <!-- Scanner Container -->
+                    <div id="qr-reader" class="rounded-3 shadow-sm bg-light p-2 mb-3"></div>
+
+                    <div class="small text-muted mb-2">
+                        <i class="bi bi-info-circle me-1"></i>
+                        Point your camera at a student's QR pass. The scanner will automatically detect and verify the pass.
+                    </div>
+
+                    <!-- Audio toggle switch -->
+                    <div class="form-check form-switch d-inline-block mt-2">
+                        <input class="form-check-input" type="checkbox" id="audioToggle" checked>
+                        <label class="form-check-label small text-muted" for="audioToggle">
+                            <i class="bi bi-volume-up me-1"></i>Audio feedback (Beep / Warning chimes)
+                        </label>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Right Column: Manual Token Input & Quick Test Helpers -->
+        <div class="col-lg-6">
+            <!-- Manual Token Form Card -->
+            <div class="card border-0 shadow-sm scanner-card mb-4">
+                <div class="card-header bg-white py-3 border-0">
+                    <h5 class="fw-bold mb-0 text-dark">
+                        <i class="bi bi-keyboard-fill text-primary me-2"></i>Manual Token Verification
+                    </h5>
+                    <small class="text-muted">Useful for laptop testing or attendees with broken screens.</small>
+                </div>
+                <div class="card-body p-4 pt-1">
+                    <form id="manualVerifyForm" method="POST" action="{{ url_for('attendance.verify') }}">
+                        <div class="mb-3">
+                            <label for="qr_token" class="form-label fw-semibold small text-muted text-uppercase">
+                                Registration QR Token (UUID)
+                            </label>
+                            <div class="input-group">
+                                <span class="input-group-text bg-light"><i class="bi bi-key-fill text-muted"></i></span>
+                                <input type="text"
+                                       class="form-control font-monospace"
+                                       id="qr_token"
+                                       name="qr_token"
+                                       placeholder="e.g. 7c9e6679-7425-40de-944b-e07fc1f90ae7"
+                                       required
+                                       autocomplete="off">
+                                <button type="button" class="btn btn-outline-secondary" id="clearTokenBtn">
+                                    <i class="bi bi-x-lg"></i>
+                                </button>
+                            </div>
+                            <div class="form-text small">
+                                Enter or paste the 36-character token encoded in the pass.
+                            </div>
+                        </div>
+
+                        <div class="d-grid gap-2">
+                            <button type="submit" class="btn btn-primary fw-semibold" id="verifyBtn">
+                                <i class="bi bi-patch-check-fill me-2"></i>Verify &amp; Mark Attendance
+                            </button>
+                        </div>
+                    </form>
+                </div>
+            </div>
+
+            <!-- Quick Test / Demo Passes Card (for instant laptop testing) -->
+            <div class="card border-0 shadow-sm scanner-card">
+                <div class="card-header bg-white py-3 border-0 d-flex justify-content-between align-items-center">
+                    <div>
+                        <h6 class="fw-bold mb-0 text-dark">
+                            <i class="bi bi-lightning-charge-fill text-warning me-1"></i>Quick Test Helper (Laptop Mode)
+                        </h6>
+                        <small class="text-muted">Click any demo registration below to test verification and duplicate blocking.</small>
+                    </div>
+                </div>
+                <div class="card-body p-3">
+                    {% if test_registrations %}
+                        <div class="list-group list-group-flush">
+                            {% for reg in test_registrations %}
+                                <div class="list-group-item px-2 py-2 d-flex justify-content-between align-items-center flex-wrap gap-2">
+                                    <div class="text-truncate" style="max-width: 60%;">
+                                        <div class="fw-bold text-dark small text-truncate">
+                                            {{ reg.student.name }} &bull; <span class="text-muted fw-normal">{{ reg.event.title }}</span>
+                                        </div>
+                                        <small class="font-monospace text-muted d-block text-truncate" style="font-size: 0.75rem;">
+                                            {{ reg.qr_token }}
+                                        </small>
+                                    </div>
+                                    <div class="d-flex align-items-center gap-2">
+                                        {% if reg.attended %}
+                                            <span class="badge bg-success small">Attended</span>
+                                        {% else %}
+                                            <span class="badge bg-secondary small">Pending</span>
+                                        {% endif %}
+                                        <button type="button"
+                                                class="btn btn-sm btn-outline-primary py-1 px-2"
+                                                onclick="quickFillAndVerify('{{ reg.qr_token }}')"
+                                                title="Load token and verify">
+                                            Test
+                                        </button>
+                                    </div>
+                                </div>
+                            {% endfor %}
+                        </div>
+                    {% else %}
+                        <p class="text-muted small mb-0">No registrations found in database.</p>
+                    {% endif %}
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Live Recent Check-Ins Audit Table -->
+    <div class="card border-0 shadow-sm scanner-card mt-4">
+        <div class="card-header bg-white py-3 border-0 d-flex justify-content-between align-items-center">
+            <h5 class="fw-bold mb-0 text-dark">
+                <i class="bi bi-clock-history text-success me-2"></i>Recent Check-Ins (Audit Log)
+            </h5>
+            <span class="badge bg-light text-secondary border">Auto-Updated</span>
+        </div>
+        <div class="card-body p-0">
+            <div class="table-responsive">
+                <table class="table table-hover align-middle mb-0" id="recentCheckinsTable">
+                    <thead class="table-light">
+                        <tr>
+                            <th class="ps-4">Student Name</th>
+                            <th>Email</th>
+                            <th>Event Title</th>
+                            <th>Verified Time</th>
+                            <th>Certificate Code</th>
+                            <th class="text-end pe-4">Status</th>
+                        </tr>
+                    </thead>
+                    <tbody id="recentCheckinsBody">
+                        {% if recent_checkins %}
+                            {% for item in recent_checkins %}
+                                <tr>
+                                    <td class="ps-4 fw-semibold text-dark">
+                                        <i class="bi bi-person-check-fill text-success me-1"></i>
+                                        {{ item.student.name }}
+                                    </td>
+                                    <td class="text-muted small">{{ item.student.email }}</td>
+                                    <td class="fw-medium">{{ item.event.title }}</td>
+                                    <td class="text-muted small">
+                                        <i class="bi bi-clock me-1"></i>
+                                        {{ item.attended_at.strftime('%d %b %Y, %I:%M %p') if item.attended_at else 'Verified' }}
+                                    </td>
+                                    <td>
+                                        <span class="badge bg-light text-dark font-monospace border">
+                                            {{ item.cert_code }}
+                                        </span>
+                                    </td>
+                                    <td class="text-end pe-4">
+                                        <span class="badge bg-success">
+                                            <i class="bi bi-check-circle me-1"></i>Attended
+                                        </span>
+                                    </td>
+                                </tr>
+                            {% endfor %}
+                        {% else %}
+                            <tr id="noCheckinsRow">
+                                <td colspan="6" class="text-center py-4 text-muted">
+                                    No attendance records recorded yet. Start scanning passes to populate this live feed.
+                                </td>
+                            </tr>
+                        {% endif %}
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<!-- html5-qrcode library from CDN -->
+<script src="https://unpkg.com/html5-qrcode@2.3.8/html5-qrcode.min.js"></script>
+
+<script>
+    // Audio Feedback using Web Audio API (Synthesizer, no external audio files required)
+    const AudioFeedback = {
+        ctx: null,
+        init() {
+            if (!this.ctx && (window.AudioContext || window.webkitAudioContext)) {
+                this.ctx = new (window.AudioContext || window.webkitAudioContext)();
+            }
+        },
+        playSuccess() {
+            if (!document.getElementById('audioToggle').checked) return;
+            try {
+                this.init();
+                if (!this.ctx) return;
+                const osc = this.ctx.createOscillator();
+                const gain = this.ctx.createGain();
+                osc.type = 'sine';
+                osc.frequency.setValueAtTime(587.33, this.ctx.currentTime); // D5
+                osc.frequency.setValueAtTime(880.00, this.ctx.currentTime + 0.1); // A5
+                gain.gain.setValueAtTime(0.15, this.ctx.currentTime);
+                gain.gain.exponentialRampToValueAtTime(0.01, this.ctx.currentTime + 0.35);
+                osc.connect(gain);
+                gain.connect(this.ctx.destination);
+                osc.start();
+                osc.stop(this.ctx.currentTime + 0.35);
+            } catch (e) {
+                console.warn('Audio feedback failed:', e);
+            }
+        },
+        playWarning() {
+            if (!document.getElementById('audioToggle').checked) return;
+            try {
+                this.init();
+                if (!this.ctx) return;
+                const osc = this.ctx.createOscillator();
+                const gain = this.ctx.createGain();
+                osc.type = 'sawtooth';
+                osc.frequency.setValueAtTime(220, this.ctx.currentTime); // A3 low buzz
+                osc.frequency.setValueAtTime(180, this.ctx.currentTime + 0.15);
+                gain.gain.setValueAtTime(0.2, this.ctx.currentTime);
+                gain.gain.exponentialRampToValueAtTime(0.01, this.ctx.currentTime + 0.4);
+                osc.connect(gain);
+                gain.connect(this.ctx.destination);
+                osc.start();
+                osc.stop(this.ctx.currentTime + 0.4);
+            } catch (e) {
+                console.warn('Audio feedback failed:', e);
+            }
+        }
+    };
+
+    // Escape HTML special characters before inserting dynamic values into the DOM
+    function escapeHtml(value) {
+        const div = document.createElement('div');
+        div.textContent = value ?? '';
+        return div.innerHTML;
+    }
+
+    // UI Alert Manager
+    function showLiveAlert(type, title, message, certCode = null) {
+        const alertBox = document.getElementById('liveAlertBox');
+        let icon = 'bi-check-circle-fill';
+        let alertClass = 'alert-success border-success';
+
+        if (type === 'duplicate') {
+            alertClass = 'alert-warning border-warning';
+            icon = 'bi-exclamation-triangle-fill';
+        } else if (type === 'error' || type === 'not_found') {
+            alertClass = 'alert-danger border-danger';
+            icon = 'bi-x-octagon-fill';
+        }
+
+        const certHtml = certCode
+            ? ` &mdash; <strong>Cert Code:</strong> <span class="font-monospace">${escapeHtml(certCode)}</span>`
+            : '';
+
+        alertBox.className = `alert ${alertClass} alert-dismissible fade show shadow-sm border rounded-3 p-3`;
+        alertBox.innerHTML = `
+            <div class="d-flex align-items-center">
+                <i class="bi ${icon} fs-3 me-3"></i>
+                <div class="flex-grow-1">
+                    <h6 class="alert-heading fw-bold mb-1">${escapeHtml(title)}</h6>
+                    <div class="small">${escapeHtml(message)}${certHtml}</div>
+                </div>
+                <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Close"></button>
+            </div>
+        `;
+        alertBox.style.display = 'block';
+
+        // Auto scroll alert into view if needed
+        alertBox.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+    }
+
+    // Prepend verified attendee to the audit table dynamically
+    function addAttendeeToTable(studentName, studentEmail, eventTitle, attendedAt, certCode) {
+        const noRow = document.getElementById('noCheckinsRow');
+        if (noRow) noRow.remove();
+
+        const tbody = document.getElementById('recentCheckinsBody');
+        const newRow = document.createElement('tr');
+        newRow.className = 'table-success';
+        newRow.innerHTML = `
+            <td class="ps-4 fw-semibold text-dark">
+                <i class="bi bi-person-check-fill text-success me-1"></i>
+                ${escapeHtml(studentName)}
+            </td>
+            <td class="text-muted small">${escapeHtml(studentEmail)}</td>
+            <td class="fw-medium">${escapeHtml(eventTitle)}</td>
+            <td class="text-muted small">
+                <i class="bi bi-clock me-1"></i>
+                ${escapeHtml(attendedAt)}
+            </td>
+            <td>
+                <span class="badge bg-light text-dark font-monospace border">
+                    ${escapeHtml(certCode)}
+                </span>
+            </td>
+            <td class="text-end pe-4">
+                <span class="badge bg-success">
+                    <i class="bi bi-check-circle me-1"></i>Attended
+                </span>
+            </td>
+        `;
+        tbody.insertBefore(newRow, tbody.firstChild);
+
+        // Remove highlight class after 3 seconds
+        setTimeout(() => {
+            newRow.classList.remove('table-success');
+        }, 3000);
+    }
+
+    // Core Verification Function (AJAX POST)
+    let isVerifying = false;
+    let lastScannedToken = "";
+    let lastScanTime = 0;
+
+    async function sendVerificationRequest(token) {
+        if (!token) return;
+        token = token.trim();
+
+        // Prevent duplicate rapid scans of same token within 3 seconds
+        const now = Date.now();
+        if (token === lastScannedToken && (now - lastScanTime) < 3000) {
+            return;
+        }
+
+        lastScannedToken = token;
+        lastScanTime = now;
+        isVerifying = true;
+
+        const verifyBtn = document.getElementById('verifyBtn');
+        const originalBtnHtml = verifyBtn.innerHTML;
+        verifyBtn.disabled = true;
+        verifyBtn.innerHTML = `<span class="spinner-border spinner-border-sm me-2"></span>Verifying...`;
+
+        try {
+            const response = await fetch("{{ url_for('attendance.verify') }}", {
+                method: "POST",
+                headers: {
+                    "Content-Type": "application/json",
+                    "X-Requested-With": "XMLHttpRequest"
+                },
+                body: JSON.stringify({ qr_token: token })
+            });
+
+            const data = await response.json();
+
+            if (response.status === 200 && data.success) {
+                // Success: Verified
+                AudioFeedback.playSuccess();
+                showLiveAlert(
+                    'success',
+                    'Attendance Verified!',
+                    data.message,
+                    data.cert_code
+                );
+                addAttendeeToTable(
+                    data.student_name,
+                    data.student_email,
+                    data.event_title,
+                    data.attended_at,
+                    data.cert_code
+                );
+            } else if (response.status === 409 || data.status === 'duplicate') {
+                // Duplicate Entry Blocked Alert
+                AudioFeedback.playWarning();
+                showLiveAlert(
+                    'duplicate',
+                    'Duplicate Entry Blocked — Already Scanned',
+                    data.message
+                );
+            } else {
+                // Invalid or Not Found
+                AudioFeedback.playWarning();
+                showLiveAlert(
+                    'error',
+                    'Verification Rejected',
+                    data.message || 'Pass verification failed.'
+                );
+            }
+        } catch (err) {
+            console.error('Verification error:', err);
+            showLiveAlert('error', 'Network Error', 'Failed to communicate with the verification server.');
+        } finally {
+            isVerifying = false;
+            verifyBtn.disabled = false;
+            verifyBtn.innerHTML = originalBtnHtml;
+        }
+    }
+
+    // Quick fill helper for laptop testing
+    function quickFillAndVerify(token) {
+        document.getElementById('qr_token').value = token;
+        sendVerificationRequest(token);
+    }
+
+    // Manual Form Submission Hook
+    document.getElementById('manualVerifyForm').addEventListener('submit', function(e) {
+        e.preventDefault();
+        const tokenInput = document.getElementById('qr_token');
+        sendVerificationRequest(tokenInput.value);
+    });
+
+    document.getElementById('clearTokenBtn').addEventListener('click', function() {
+        document.getElementById('qr_token').value = '';
+        document.getElementById('qr_token').focus();
+    });
+
+    // Initialize html5-qrcode Webcam Scanner
+    document.addEventListener("DOMContentLoaded", function () {
+        const statusBadge = document.getElementById('scannerStatusBadge');
+
+        function onScanSuccess(decodedText, decodedResult) {
+            if (isVerifying) return; // Wait until ongoing verification completes
+            console.log("Scanned QR Code:", decodedText);
+            document.getElementById('qr_token').value = decodedText;
+            sendVerificationRequest(decodedText);
+        }
+
+        function onScanFailure(error) {
+            // Constant frame scanning errors are expected while searching for QR codes, silently ignore
+        }
+
+        try {
+            const html5QrcodeScanner = new Html5QrcodeScanner(
+                "qr-reader",
+                {
+                    fps: 10,
+                    qrbox: { width: 250, height: 250 },
+                    aspectRatio: 1.0,
+                    showTorchButtonIfSupported: true,
+                    rememberLastUsedCamera: true
+                },
+                /* verbose= */ false
+            );
+
+            html5QrcodeScanner.render(onScanSuccess, onScanFailure);
+
+            statusBadge.className = 'badge bg-success text-white';
+            statusBadge.innerHTML = '<i class="bi bi-camera-fill me-1"></i>Camera Ready';
+        } catch (e) {
+            console.error("Camera scanner initialization error:", e);
+            statusBadge.className = 'badge bg-warning text-dark';
+            statusBadge.innerHTML = '<i class="bi bi-exclamation-triangle me-1"></i>Webcam Inactive (Use Manual Input)';
+        }
+    });
+</script>
+{% endblock %}
