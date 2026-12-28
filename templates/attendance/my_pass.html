@@ -1,0 +1,172 @@
+{% extends "base.html" %}
+{% block title %}My QR Passes - CampusConnect{% endblock %}
+
+{% block content %}
+<div class="container py-2">
+    <!-- Page Header -->
+    <div class="d-flex flex-column flex-md-row justify-content-between align-items-md-center pb-3 mb-4 border-bottom">
+        <div>
+            <h2 class="fw-bold mb-1 text-dark">
+                <i class="bi bi-qr-code-scan text-primary me-2"></i>My QR Entry Passes
+            </h2>
+            <p class="text-muted mb-0">
+                Present your unique digital QR entry pass at the event venue for instant door check-in.
+            </p>
+        </div>
+        <div class="mt-3 mt-md-0 d-flex gap-2">
+            <button onclick="window.print()" class="btn btn-outline-secondary btn-sm">
+                <i class="bi bi-printer me-1"></i>Print Passes
+            </button>
+            <a href="{{ url_for('auth.profile') }}" class="btn btn-primary btn-sm">
+                <i class="bi bi-person-circle me-1"></i>My Profile
+            </a>
+        </div>
+    </div>
+
+    <!-- Passes List or Empty State -->
+    {% if registrations %}
+        <div class="row g-4">
+            {% for reg in registrations %}
+                <div class="col-lg-6">
+                    <div class="card h-100 shadow-sm border-0 rounded-4 overflow-hidden position-relative">
+                        <!-- Top Header Strip -->
+                        <div class="card-header bg-gradient bg-primary text-white py-3 px-4 d-flex justify-content-between align-items-center">
+                            <div>
+                                <span class="badge bg-white text-primary fw-bold text-uppercase mb-1">Campus Pass</span>
+                                <h5 class="card-title fw-bold mb-0 text-white">{{ reg.event.title }}</h5>
+                            </div>
+                            <div class="text-end">
+                                {% if reg.attended %}
+                                    <span class="badge bg-success py-2 px-3 fs-7 shadow-sm">
+                                        <i class="bi bi-check-circle-fill me-1"></i>Present
+                                    </span>
+                                {% else %}
+                                    <span class="badge bg-warning text-dark py-2 px-3 fs-7 shadow-sm">
+                                        <i class="bi bi-hourglass-split me-1"></i>Not Scanned Yet
+                                    </span>
+                                {% endif %}
+                            </div>
+                        </div>
+
+                        <!-- Card Body with QR & Event Details -->
+                        <div class="card-body p-4">
+                            <div class="row align-items-center g-3">
+                                <!-- Left Column: QR Code Image -->
+                                <div class="col-sm-5 text-center">
+                                    <div class="p-2 border rounded-3 bg-white shadow-sm d-inline-block">
+                                        <img src="{{ url_for('attendance.qr_image', reg_id=reg.id) }}"
+                                             alt="QR Pass for {{ reg.event.title }}"
+                                             class="img-fluid"
+                                             style="max-width: 170px; width: 100%; aspect-ratio: 1/1;" />
+                                    </div>
+                                    <div class="small text-muted mt-2 fw-semibold">
+                                        <i class="bi bi-camera me-1"></i>Scan at Entrance
+                                    </div>
+                                    <a href="{{ url_for('attendance.qr_image', reg_id=reg.id) }}"
+                                       download="Pass_{{ reg.id }}_{{ reg.student.name|replace(' ', '_') }}.png"
+                                       class="btn btn-outline-primary btn-sm mt-2 w-100">
+                                        <i class="bi bi-download me-1"></i>Save PNG
+                                    </a>
+                                </div>
+
+                                <!-- Right Column: Event Details & Attendee Status -->
+                                <div class="col-sm-7">
+                                    <ul class="list-unstyled mb-3">
+                                        <li class="mb-2">
+                                            <small class="text-muted text-uppercase fw-bold d-block">Date &amp; Time</small>
+                                            <span class="fw-semibold text-dark">
+                                                <i class="bi bi-calendar3 text-primary me-1"></i>
+                                                {{ reg.event.event_date.strftime('%A, %d %B %Y') }}
+                                            </span>
+                                            <div class="small text-muted ms-4">
+                                                {{ reg.event.event_date.strftime('%I:%M %p') }}
+                                            </div>
+                                        </li>
+                                        <li class="mb-2">
+                                            <small class="text-muted text-uppercase fw-bold d-block">Venue</small>
+                                            <span class="fw-semibold text-dark">
+                                                <i class="bi bi-geo-alt-fill text-danger me-1"></i>
+                                                {{ reg.event.venue }}
+                                            </span>
+                                        </li>
+                                        <li class="mb-2">
+                                            <small class="text-muted text-uppercase fw-bold d-block">Attendee</small>
+                                            <span class="fw-semibold text-dark">
+                                                <i class="bi bi-person-badge text-secondary me-1"></i>
+                                                {{ reg.student.name }}
+                                            </span>
+                                        </li>
+                                    </ul>
+
+                                    <!-- Attendance & Certificate Info -->
+                                    {% if reg.attended %}
+                                        <div class="alert alert-success py-2 px-3 mb-2 small rounded-3">
+                                            <i class="bi bi-check-all fs-6 me-1"></i>
+                                            <strong>Present</strong> &mdash; Checked in on {{ reg.attended_at.strftime('%d %b %Y, %I:%M %p') }}
+                                        </div>
+                                        <div class="small text-muted">
+                                            <i class="bi bi-patch-check-fill text-success me-1"></i>
+                                            Certificate Code: <strong class="font-monospace text-dark">{{ reg.cert_code }}</strong>
+                                        </div>
+                                    {% else %}
+                                        <div class="alert alert-info py-2 px-3 mb-2 small rounded-3">
+                                            <i class="bi bi-info-circle-fill me-1"></i>
+                                            <strong>Not Scanned Yet</strong> &mdash; Present this QR code to the coordinator.
+                                        </div>
+                                    {% endif %}
+                                </div>
+                            </div>
+
+                            <!-- Token Copy Section for Laptop Testing / Manual Verification -->
+                            <div class="mt-3 pt-3 border-top">
+                                <label class="small text-muted fw-semibold mb-1 d-flex justify-content-between align-items-center">
+                                    <span><i class="bi bi-shield-lock me-1"></i>Registration Token:</span>
+                                    <span class="text-muted font-monospace small">UUID</span>
+                                </label>
+                                <div class="input-group input-group-sm">
+                                    <input type="text"
+                                           class="form-control font-monospace text-muted bg-light border-0"
+                                           value="{{ reg.qr_token }}"
+                                           id="tokenInput{{ reg.id }}"
+                                           readonly>
+                                    <button class="btn btn-outline-secondary"
+                                            type="button"
+                                            onclick="navigator.clipboard.writeText('{{ reg.qr_token }}'); this.innerText='Copied!'; setTimeout(()=>this.innerText='Copy', 1500)">
+                                        <i class="bi bi-clipboard me-1"></i>Copy
+                                    </button>
+                                </div>
+                            </div>
+                        </div>
+
+                        <!-- Card Footer -->
+                        <div class="card-footer bg-light px-4 py-2 small text-muted d-flex justify-content-between align-items-center">
+                            <span>Registered: {{ reg.registered_at.strftime('%b %d, %Y') }}</span>
+                            <span class="badge bg-secondary">Pass #{{ reg.id }}</span>
+                        </div>
+                    </div>
+                </div>
+            {% endfor %}
+        </div>
+    {% else %}
+        <!-- Empty State When Student Has No Registrations -->
+        <div class="text-center py-5 bg-white rounded-4 shadow-sm border p-4 my-3">
+            <div class="mb-3">
+                <i class="bi bi-ticket-perforated text-muted" style="font-size: 4rem;"></i>
+            </div>
+            <h4 class="fw-bold text-dark">No QR Entry Passes Found</h4>
+            <p class="text-muted col-md-6 mx-auto mb-4">
+                You haven't registered for any college events yet. Explore upcoming campus events, reserve your seat, and your personalized QR entry pass will appear here automatically.
+            </p>
+            {% if endpoint_exists('events.browse') %}
+                <a href="{{ url_for('events.browse') }}" class="btn btn-primary px-4">
+                    <i class="bi bi-calendar-event me-2"></i>Browse Upcoming Events
+                </a>
+            {% else %}
+                <a href="{{ url_for('auth.profile') }}" class="btn btn-primary px-4">
+                    <i class="bi bi-arrow-left me-2"></i>Return to Dashboard
+                </a>
+            {% endif %}
+        </div>
+    {% endif %}
+</div>
+{% endblock %}
